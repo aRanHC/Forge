@@ -1,6 +1,7 @@
 #include "app_controller.hpp"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QSortFilterProxyModel>
 
 AppController::AppController(QObject* parent)
@@ -17,9 +18,11 @@ AppController::AppController(QObject* parent)
     if (!loaded) {
         qWarning("Failed to load item metadata from resources");
     }
+    cachedIds_ = dataProvider_.allIds();
 }
 
 bool AppController::isConnected() const { return connected_; }
+bool AppController::isScanning() const { return scanning_; }
 int AppController::dirtyCount() const { return itemModel_.dirtyCount(); }
 int AppController::totalCount() const { return itemModel_.totalCount(); }
 
@@ -50,17 +53,33 @@ void AppController::disconnectFromGame() {
     engine_.detach();
     itemModel_.clear();
     connected_ = false;
+    scanning_ = false;
     emit connectedChanged();
     emit connectionStatusChanged();
     emit totalCountChanged();
+    emit scanningChanged();
 }
 
 bool AppController::loadItems() {
     if (!engine_.isAttached()) return false;
 
-    auto slots = engine_.readItemBox();
-    auto merged = dataProvider_.merge(slots);
+    auto slotEntries = engine_.readItemBox();
+    qDebug() << "loadItems() slots from memory:" << slotEntries.size();
+    if (!slotEntries.empty()) {
+        qDebug() << "  first slot index:" << slotEntries[0].slotIndex
+                 << "itemId:" << slotEntries[0].itemId
+                 << "qty:" << slotEntries[0].quantity;
+    }
+
+    auto merged = dataProvider_.merge(slotEntries);
+    qDebug() << "loadItems() merged:" << merged.size();
+    if (!merged.isEmpty()) {
+        qDebug() << "  first display item name:"
+                 << QString::fromStdString(merged[0].info.name);
+    }
+
     itemModel_.setItems(merged);
+    qDebug() << "loadItems() model rowCount:" << itemModel_.totalCount();
 
     emit totalCountChanged();
     emit dirtyCountChanged();
@@ -102,6 +121,29 @@ void AppController::updateConnectionStatus() {
     emit connectedChanged();
     emit connectionStatusChanged();
     if (connected_) {
+        performScan();
+    }
+}
+
+void AppController::performScan() {
+    scanning_ = true;
+    emit scanningChanged();
+
+    mhr::ScanConfig cfg;
+    cfg.knownIds = cachedIds_;
+    cfg.minMatches = 6;
+    cfg.maxSlots = 600;
+
+    bool found = engine_.scanItemBox(cfg);
+
+    scanning_ = false;
+    emit scanningChanged();
+
+    if (found) {
+        qDebug() << "Item box found at" << Qt::hex << (quintptr)engine_.readItemBox().size() << "slots loaded";
         loadItems();
+    } else {
+        qWarning() << "Item box scan failed — no matching item pattern found";
+        emit applyResult(false, "无法定位物品箱：内存中未找到匹配的物品模式。请确保游戏已加载存档且物品箱不为空。");
     }
 }

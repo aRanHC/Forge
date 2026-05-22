@@ -1,19 +1,17 @@
 #pragma once
 
-#include <cstdint>
+#include "mhr/types.hpp"
+
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace mhr {
 
+// Known memory structure for a specific game version
 struct GameVersion {
-    std::string version;    // e.g. "16.0.0"
-    uintptr_t itemBoxBase;  // Base address of item box data in memory
-    size_t itemBoxSize;     // Total size of item box memory block
-    size_t slotStride;      // Bytes per item slot
-    size_t itemIdOffset;    // Offset within slot to item ID
-    size_t quantityOffset;  // Offset within slot to quantity
+    std::string version;     // e.g. "16.0.0"
+    SlotLayout layout;       // Fixed slot structure from RE
 };
 
 class OffsetDatabase {

@@ -52,12 +52,12 @@ QStringList ItemDataProvider::categories() const {
 }
 
 QVector<mhr::DisplayItem> ItemDataProvider::merge(
-    const std::vector<mhr::SlotEntry>& slots) const
+    const std::vector<mhr::SlotEntry>& slotEntries) const
 {
     QVector<mhr::DisplayItem> result;
-    result.reserve(static_cast<int>(slots.size()));
+    result.reserve(static_cast<int>(slotEntries.size()));
 
-    for (const auto& slot : slots) {
+    for (const auto& slot : slotEntries) {
         const auto* info = lookup(slot.itemId);
         mhr::DisplayItem di;
         di.slot = slot;
@@ -77,4 +77,12 @@ QVector<mhr::DisplayItem> ItemDataProvider::merge(
 
 int ItemDataProvider::itemCount() const {
     return static_cast<int>(items_.size());
+}
+
+std::vector<int32_t> ItemDataProvider::allIds() const {
+    std::vector<int32_t> ids;
+    ids.reserve(items_.size());
+    for (auto it = items_.begin(); it != items_.end(); ++it)
+        ids.push_back(it.key());
+    return ids;
 }

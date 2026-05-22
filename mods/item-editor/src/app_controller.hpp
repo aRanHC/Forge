@@ -17,11 +17,13 @@ class AppController : public QObject {
     Q_PROPERTY(int totalCount READ totalCount NOTIFY totalCountChanged)
     Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY connectionStatusChanged)
     Q_PROPERTY(QStringList categories READ categories CONSTANT)
+    Q_PROPERTY(bool scanning READ isScanning NOTIFY scanningChanged)
 
 public:
     explicit AppController(QObject* parent = nullptr);
 
     bool isConnected() const;
+    bool isScanning() const;
     int dirtyCount() const;
     int totalCount() const;
     QString connectionStatus() const;
@@ -42,10 +44,12 @@ signals:
     void dirtyCountChanged();
     void totalCountChanged();
     void connectionStatusChanged();
+    void scanningChanged();
     void applyResult(bool success, const QString& message);
 
 private:
     void updateConnectionStatus();
+    void performScan();
 
     mhr::Engine engine_;
     ItemDataProvider dataProvider_;
@@ -53,4 +57,6 @@ private:
     QSortFilterProxyModel proxyModel_;
 
     bool connected_ = false;
+    bool scanning_ = false;
+    std::vector<int32_t> cachedIds_;
 };

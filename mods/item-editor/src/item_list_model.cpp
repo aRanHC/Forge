@@ -1,27 +1,44 @@
 #include "item_list_model.hpp"
 
+#include <QDebug>
+
 ItemListModel::ItemListModel(QObject* parent)
     : QAbstractListModel(parent) {}
 
 int ItemListModel::rowCount(const QModelIndex& parent) const {
     if (parent.isValid()) return 0;
-    return static_cast<int>(items_.size());
+    int count = static_cast<int>(items_.size());
+    return count;
 }
 
 QVariant ItemListModel::data(const QModelIndex& index, int role) const {
-    if (!index.isValid() || index.row() >= items_.size()) return {};
+    if (!index.isValid() || index.row() >= items_.size()) {
+        qDebug() << "data() REJECTED: row" << index.row() << "valid" << index.isValid()
+                 << "total" << items_.size();
+        return {};
+    }
 
     const auto& item = items_[index.row()];
+    QVariant result;
     switch (role) {
-    case NameRole:     return QString::fromStdString(item.info.name);
-    case CategoryRole: return QString::fromStdString(item.info.category);
-    case QuantityRole: return item.slot.quantity;
-    case ItemIdRole:   return item.slot.itemId;
-    case RareRole:     return QString::fromStdString(item.info.rare);
-    case SlotIndexRole:return item.slot.slotIndex;
-    case DirtyRole:    return item.dirty;
-    default:           return {};
+    case NameRole:     result = QString::fromStdString(item.info.name); break;
+    case CategoryRole: result = QString::fromStdString(item.info.category); break;
+    case QuantityRole: result = item.slot.quantity; break;
+    case ItemIdRole:   result = item.slot.itemId; break;
+    case RareRole:     result = QString::fromStdString(item.info.rare); break;
+    case SlotIndexRole:result = item.slot.slotIndex; break;
+    case DirtyRole:    result = item.dirty; break;
+    case Qt::DisplayRole:
+        result = QString::fromStdString(item.info.name); break;
+    default:           break;
     }
+
+    // Log first 3 rows to diagnose
+    if (index.row() < 3) {
+        qDebug() << "data() row" << index.row() << "col" << index.column()
+                 << "role" << role << "result" << result;
+    }
+    return result;
 }
 
 bool ItemListModel::setData(const QModelIndex& index, const QVariant& value, int role) {
@@ -75,6 +92,10 @@ void ItemListModel::setItems(const QVector<mhr::DisplayItem>& items) {
     beginResetModel();
     items_ = items;
     endResetModel();
+    qDebug() << "setItems() count:" << items_.size()
+             << " first:" << (items_.isEmpty() ? "EMPTY" :
+                QString::fromStdString(items_[0].info.name))
+             << " roles:" << roleNames();
 }
 
 void ItemListModel::clear() {

@@ -8,14 +8,14 @@ OffsetDatabase& OffsetDatabase::instance() {
 }
 
 OffsetDatabase::OffsetDatabase() {
-    // v16.0.0 — placeholder offsets (to be filled after reverse-engineering)
+    // v16.0.0 — slot layout from RE (itemBoxBase found dynamically via scan)
     versions_.push_back({
         .version = "16.0.0",
-        .itemBoxBase = 0x0,        // TODO: fill after RE
-        .itemBoxSize = 0x0,        // TODO: fill after RE
-        .slotStride = 0x0,         // TODO: fill after RE
-        .itemIdOffset = 0x0,       // TODO: fill after RE
-        .quantityOffset = 0x0,     // TODO: fill after RE
+        .layout = {
+            .slotStride = 0x60,       // 96 bytes per slot
+            .itemIdOffset = 0x0,      // ID at start of slot
+            .quantityOffset = 0x4,    // Quantity 4 bytes after ID
+        },
     });
 }
 

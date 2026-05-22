@@ -25,7 +25,10 @@ public:
     QStringList categories() const;
 
     // Merge slot data from memory with item metadata → display rows
-    QVector<mhr::DisplayItem> merge(const std::vector<mhr::SlotEntry>& slots) const;
+    QVector<mhr::DisplayItem> merge(const std::vector<mhr::SlotEntry>& slotEntries) const;
+
+    // All known item IDs (for memory scanner)
+    std::vector<int32_t> allIds() const;
 
     int itemCount() const;
 

@@ -47,4 +47,18 @@ struct DisplayItem {
     bool dirty = false; // User has edited quantity
 };
 
+// Fixed layout of each item box slot (reverse-engineered per version)
+struct SlotLayout {
+    size_t slotStride = 0;    // Bytes per slot
+    size_t itemIdOffset = 0;  // Offset of item ID within each slot
+    size_t quantityOffset = 0;// Offset of quantity within each slot
+};
+
+// Configuration for auto-scanning item box in process memory
+struct ScanConfig {
+    std::vector<int32_t> knownIds;  // Known item IDs to match
+    size_t minMatches = 4;          // Consecutive matches to confirm
+    size_t maxSlots = 600;          // Max slots after base to read
+};
+
 } // namespace mhr

@@ -23,7 +23,7 @@ bool Engine::findProcess(const std::string& exeName) {
 }
 
 bool Engine::attach(DWORD pid) {
-    detach(); // close previous handle if any
+    detach();
 
     processHandle_ = OpenProcess(
         PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION,
@@ -32,18 +32,15 @@ bool Engine::attach(DWORD pid) {
     if (!processHandle_) return false;
 
     pid_ = pid;
+    itemBoxBase_ = 0;
+    itemBoxSize_ = 0;
 
-    // Load offsets for v16.0.0 (the target version for now)
     auto ver = OffsetDatabase::instance().lookup("16.0.0");
     if (!ver.has_value()) {
         detach();
         return false;
     }
-    itemBoxBase_ = ver->itemBoxBase;
-    itemBoxSize_ = ver->itemBoxSize;
-    slotStride_ = ver->slotStride;
-    itemIdOffset_ = ver->itemIdOffset;
-    quantityOffset_ = ver->quantityOffset;
+    layout_ = ver->layout;
 
     return true;
 }
@@ -54,6 +51,8 @@ void Engine::detach() {
         processHandle_ = nullptr;
     }
     pid_ = 0;
+    itemBoxBase_ = 0;
+    itemBoxSize_ = 0;
 }
 
 bool Engine::isAttached() const {
@@ -67,8 +66,77 @@ DWORD Engine::attachedPid() const {
     return pid_;
 }
 
+bool Engine::isSlotReadable(uintptr_t addr) const {
+    MEMORY_BASIC_INFORMATION mbi;
+    if (!VirtualQueryEx(processHandle_, reinterpret_cast<LPCVOID>(addr),
+            &mbi, sizeof(mbi))) return false;
+    return mbi.State == MEM_COMMIT
+        && (mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY));
+}
+
+bool Engine::scanItemBox(const ScanConfig& config) {
+    if (!isAttached() || config.knownIds.empty()) return false;
+
+    std::unordered_set<int32_t> idSet(config.knownIds.begin(), config.knownIds.end());
+
+    const size_t slotLen = layout_.slotStride;
+    const size_t matchBytes = config.minMatches * slotLen;
+    const size_t scanChunk = 64 * 1024; // 64KB per read
+
+    uintptr_t addr = 0;
+    MEMORY_BASIC_INFORMATION mbi;
+
+    while (VirtualQueryEx(processHandle_, reinterpret_cast<LPCVOID>(addr),
+            &mbi, sizeof(mbi))) {
+        if (mbi.State == MEM_COMMIT
+            && mbi.RegionSize >= matchBytes
+            && mbi.RegionSize <= 64 * 1024 * 1024 // skip huge regions
+            && (mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY)))
+        {
+            std::vector<uint8_t> buf(mbi.RegionSize);
+            SIZE_T bytesRead = 0;
+            if (ReadProcessMemory(processHandle_, mbi.BaseAddress,
+                    buf.data(), mbi.RegionSize, &bytesRead))
+            {
+                const uint8_t* base = buf.data();
+                const size_t limit = bytesRead - matchBytes;
+
+                for (size_t off = 0; off <= limit; off += 4) {
+                    size_t matches = 0;
+                    for (size_t s = 0; s < config.minMatches; ++s) {
+                        const uint8_t* slotPtr = base + off + s * slotLen;
+                        int32_t id = 0;
+                        std::memcpy(&id,
+                            slotPtr + layout_.itemIdOffset,
+                            sizeof(int32_t));
+                        int32_t qty = 0;
+                        std::memcpy(&qty,
+                            slotPtr + layout_.quantityOffset,
+                            sizeof(int32_t));
+                        // Require both: known ID AND reasonable quantity
+                        if (idSet.count(id) && qty >= 0 && qty <= 9999) {
+                            ++matches;
+                        } else {
+                            break;
+                        }
+                    }
+                    if (matches >= config.minMatches) {
+                        itemBoxBase_ = reinterpret_cast<uintptr_t>(mbi.BaseAddress)
+                            + off - layout_.itemIdOffset;
+                        itemBoxSize_ = config.maxSlots * slotLen;
+                        return true;
+                    }
+                }
+            }
+        }
+        addr = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+    }
+
+    return false;
+}
+
 std::vector<SlotEntry> Engine::readItemBox() {
-    if (!isAttached()) return {};
+    if (!isAttached() || itemBoxBase_ == 0) return {};
 
     std::vector<uint8_t> buffer(itemBoxSize_);
     SIZE_T bytesRead = 0;
@@ -80,7 +148,8 @@ std::vector<SlotEntry> Engine::readItemBox() {
     }
 
     buffer.resize(bytesRead);
-    return parseSlotData(buffer, slotStride_, itemIdOffset_, quantityOffset_);
+    return parseSlotData(buffer, layout_.slotStride,
+        layout_.itemIdOffset, layout_.quantityOffset);
 }
 
 std::vector<SlotEntry> Engine::parseSlotData(
@@ -120,34 +189,32 @@ std::vector<SlotEntry> Engine::parseSlotData(
 WriteResult Engine::writeQuantities(const DirtyMap& changes) {
     WriteResult result;
 
-    if (!isAttached()) {
+    if (!isAttached() || itemBoxBase_ == 0) {
         result.success = false;
-        result.errorMessage = "Not attached to game process";
+        result.errorMessage = "Not attached or item box not scanned";
         return result;
     }
 
     for (const auto& [slotIndex, newQuantity] : changes) {
-        uintptr_t slotAddr = itemBoxBase_ + (static_cast<uintptr_t>(slotIndex) * slotStride_);
+        uintptr_t slotAddr = itemBoxBase_ +
+            (static_cast<uintptr_t>(slotIndex) * layout_.slotStride);
 
-        // Read the full slot first
-        std::vector<uint8_t> slotBytes(slotStride_);
+        std::vector<uint8_t> slotBytes(layout_.slotStride);
         SIZE_T bytesRead = 0;
         if (!ReadProcessMemory(processHandle_,
                 reinterpret_cast<LPCVOID>(slotAddr),
-                slotBytes.data(), slotStride_, &bytesRead)) {
+                slotBytes.data(), layout_.slotStride, &bytesRead)) {
             result.success = false;
             result.failedSlots.push_back(slotIndex);
             continue;
         }
 
-        // Patch the quantity field
-        auto patched = serializeQuantity(slotBytes, quantityOffset_, newQuantity);
+        auto patched = serializeQuantity(slotBytes, layout_.quantityOffset, newQuantity);
 
-        // Write the entire slot back
         SIZE_T bytesWritten = 0;
         if (!WriteProcessMemory(processHandle_,
                 reinterpret_cast<LPVOID>(slotAddr),
-                patched.data(), slotStride_, &bytesWritten)) {
+                patched.data(), layout_.slotStride, &bytesWritten)) {
             result.success = false;
             result.failedSlots.push_back(slotIndex);
         }

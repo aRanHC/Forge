@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include <windows.h>
@@ -24,6 +25,9 @@ public:
     void detach();
     bool isAttached() const;
     DWORD attachedPid() const;
+
+    // Scan process memory to locate item box using known item IDs
+    bool scanItemBox(const ScanConfig& config);
 
     // Read the full item box from game memory
     std::vector<SlotEntry> readItemBox();
@@ -48,13 +52,13 @@ private:
         size_t quantityOffset,
         int32_t newQuantity);
 
+    bool isSlotReadable(uintptr_t addr) const;
+
     HANDLE processHandle_ = nullptr;
     DWORD pid_ = 0;
+    SlotLayout layout_;
     uintptr_t itemBoxBase_ = 0;
     size_t itemBoxSize_ = 0;
-    size_t slotStride_ = 0;
-    size_t itemIdOffset_ = 0;
-    size_t quantityOffset_ = 0;
 };
 
 } // namespace mhr

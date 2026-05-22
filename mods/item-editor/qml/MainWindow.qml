@@ -32,8 +32,8 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
 
             Label {
-                text: controller.connectionStatus
-                color: controller.connected ? "#a6e3a1" : "#6c7086"
+                text: controller.scanning ? "⏳ 扫描中..." : controller.connectionStatus
+                color: controller.scanning ? "#f9e2af" : (controller.connected ? "#a6e3a1" : "#6c7086")
                 font.pixelSize: 12
             }
         }

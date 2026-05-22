@@ -4,6 +4,12 @@ project(Forge VERSION 1.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+
+# MSVC defaults to system codepage; force UTF-8 for source files
+if(MSVC)
+    add_compile_options("/utf-8")
+endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Quick Widgets)
 

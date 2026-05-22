@@ -5,130 +5,108 @@ import QtQuick.Layouts
 TableView {
     id: root
 
-    property var model: null
-
-    anchors.fill: parent
     clip: true
     columnSpacing: 0
     rowSpacing: 0
-
-    model: root.model
+    columnWidthProvider: function(col) { return root.columnWidth(col) }
+    rowHeightProvider: function(row) { return 36 }
 
     delegate: Rectangle {
-        id: cell
-        implicitWidth: columnWidth(column)
+        implicitWidth: root.columnWidth(column)
         implicitHeight: 36
         color: row % 2 === 0 ? "transparent" : Qt.rgba(1, 1, 1, 0.03)
 
-        // Dirty highlight border
-        border.color: {
-            if (column === 3 && model && model.isDirty) return "#f9e2af"
-            return "transparent"
-        }
-        border.width: model && model.isDirty ? 1 : 0
+        border.color: (column === 3 && model && model.isDirty) ? "#f9e2af" : "transparent"
+        border.width: (model && model.isDirty) ? 1 : 0
 
-        // Content based on column
-        Loader {
+        // Column 0: Row index
+        Label {
             anchors.fill: parent
             anchors.margins: 4
-
-            sourceComponent: {
-                switch (column) {
-                case 0: return indexComponent
-                case 1: return nameComponent
-                case 2: return categoryComponent
-                case 3: return quantityComponent
-                case 4: return itemIdComponent
-                case 5: return rareComponent
-                default: return emptyComponent
-                }
-            }
+            visible: column === 0
+            text: String(row + 1)
+            color: "#6c7086"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 12
         }
 
-        // Column-specific components
-        Component { id: emptyComponent; Item {} }
-
-        Component {
-            id: indexComponent
-            Label {
-                text: row + 1
-                color: "#6c7086"
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: 12
-            }
+        // Column 1: Item name
+        Label {
+            anchors.fill: parent
+            anchors.margins: 4
+            visible: column === 1
+            text: model ? (model.itemName || "") : ""
+            color: "#cdd6f4"
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            font.pixelSize: 13
         }
 
-        Component {
-            id: nameComponent
+        // Column 2: Category
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 2
+            visible: column === 2
+            radius: 4
+            color: {
+                var cat = model ? (model.category || "") : ""
+                if (cat === "Consume") return Qt.rgba(0.54, 0.71, 0.98, 0.2)
+                if (cat.indexOf("Material") >= 0) return Qt.rgba(0.95, 0.55, 0.73, 0.2)
+                if (cat.indexOf("Ammo") >= 0) return Qt.rgba(0.65, 0.89, 0.63, 0.2)
+                return Qt.rgba(0.75, 0.75, 0.75, 0.15)
+            }
             Label {
-                text: model ? model.itemName || "" : ""
+                anchors.centerIn: parent
+                text: model ? (model.category || "") : ""
                 color: "#cdd6f4"
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-                font.pixelSize: 13
-            }
-        }
-
-        Component {
-            id: categoryComponent
-            Rectangle {
-                radius: 4
-                color: {
-                    var cat = model ? model.category || "" : ""
-                    if (cat === "Consume") return Qt.rgba(0.54, 0.71, 0.98, 0.2)
-                    if (cat.indexOf("Material") >= 0) return Qt.rgba(0.95, 0.55, 0.73, 0.2)
-                    if (cat.indexOf("Ammo") >= 0) return Qt.rgba(0.65, 0.89, 0.63, 0.2)
-                    return Qt.rgba(0.75, 0.75, 0.75, 0.15)
-                }
-                Label {
-                    anchors.centerIn: parent
-                    text: model ? model.category || "" : ""
-                    color: "#cdd6f4"
-                    font.pixelSize: 11
-                }
-            }
-        }
-
-        Component {
-            id: quantityComponent
-            Label {
-                text: model ? model.quantity || 0 : 0
-                color: model && model.isDirty ? "#f9e2af" : "#a6e3a1"
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignRight
-                font.pixelSize: 13
-                font.bold: model && model.isDirty
-                rightPadding: 8
-            }
-        }
-
-        Component {
-            id: itemIdComponent
-            Label {
-                text: model ? String(model.itemId || 0).padStart(4, '0') : "0000"
-                color: "#6c7086"
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: 11
             }
         }
 
-        Component {
-            id: rareComponent
-            Label {
-                text: model ? model.rare || "" : ""
-                color: {
-                    var r = model ? model.rare || "" : ""
-                    if (r.indexOf("Ra7") >= 0 || r.indexOf("Ra8") >= 0 || r.indexOf("Ra9") >= 0 || r.indexOf("Ra10") >= 0)
-                        return "#fab387"
-                    return "#f9e2af"
-                }
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: 12
-                font.bold: true
+        // Column 3: Quantity
+        Label {
+            anchors.fill: parent
+            anchors.margins: 4
+            visible: column === 3
+            text: model ? String(model.quantity || 0) : "0"
+            color: (model && model.isDirty) ? "#f9e2af" : "#a6e3a1"
+            horizontalAlignment: Text.AlignRight
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 13
+            font.bold: model && model.isDirty
+            rightPadding: 8
+        }
+
+        // Column 4: Item ID
+        Label {
+            anchors.fill: parent
+            anchors.margins: 4
+            visible: column === 4
+            text: model ? String(model.itemId || 0).padStart(4, '0') : "0000"
+            color: "#6c7086"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 11
+        }
+
+        // Column 5: Rarity
+        Label {
+            anchors.fill: parent
+            anchors.margins: 4
+            visible: column === 5
+            text: model ? (model.rare || "") : ""
+            color: {
+                var r = model ? (model.rare || "") : ""
+                if (r.indexOf("Ra7") >= 0 || r.indexOf("Ra8") >= 0
+                    || r.indexOf("Ra9") >= 0 || r.indexOf("Ra10") >= 0)
+                    return "#fab387"
+                return "#f9e2af"
             }
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 12
+            font.bold: true
         }
     }
 
