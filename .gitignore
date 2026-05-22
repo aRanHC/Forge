@@ -1,0 +1,20 @@
+# Build
+build/
+out/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+
+# Superpowers visual companion
+.superpowers/
+
+# Qt
+*.pro.user
+moc_*.cpp
+qrc_*.cpp
+
+# OS
+.DS_Store
+Thumbs.db
