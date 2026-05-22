@@ -1,0 +1,10 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="data/items.json">../../data/items.json</file>
+    </qresource>
+    <qresource prefix="/qml">
+        <file>qml/MainWindow.qml</file>
+        <file>qml/ItemTable.qml</file>
+        <file>qml/SearchBar.qml</file>
+    </qresource>
+</RCC>
